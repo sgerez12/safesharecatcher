@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3rd Grade: Safe Share Catcher</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; user-select: none; }
+    input { user-select: text; }
+  </style>
+</head>
+<body class="bg-emerald-50 min-h-screen font-sans text-slate-800">
+
+  <div id="app" class="max-w-3xl mx-auto p-3 md:p-6"></div>
+
+  <script>
+    // ==================== GOOGLE FORM CONNECTION (2 COLUMNS) ====================
+    const GOOGLE_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSeV9UY8q7MGy4hrPrz8S4guh5sr3gMSBWGj2oFe1a24Z3nEXA/formResponse";
+    const ENTRY_GRADE = "entry.698645312";
+    const ENTRY_STARS = "entry.463989325";
+
+    const GRADE_LABEL = "3rd Grade";
+    const REQUIRED_GRADE = 3;
+    const ACTIVITY_SLUG = "3-safe-bucket";
+    const STATION_TITLE = "Safe Share Catcher";
+    const CLASS_DIRECTORY = {
+      "3a3a": { classCode: "3a3a", className: "3rd Grade A", grade: 3 },
+      "3b3b": { classCode: "3b3b", className: "3rd Grade B", grade: 3 }
+    };
+    const ALLOWED_CODES = Object.keys(CLASS_DIRECTORY);
+
+    // ==================== MOBILE-RELIABLE WEB AUDIO SYNTHESIZER ====================
+    let audioCtx = null;
+
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        const buffer = audioCtx.createBuffer(1, 1, 22050);
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(audioCtx.destination);
+        source.start(0);
+      } catch (e) {}
+    }
+
+    window.addEventListener("pointerdown", unlockAudio, { passive: true });
+    window.addEventListener("touchstart", unlockAudio, { passive: true });
+
+    function playTone(type) {
+      try {
+        unlockAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+
+        if (type === "tap") {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(760, now + 0.06);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.07);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.07);
+        } else if (type === "catch") {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(660, now);
+          osc.frequency.setValueAtTime(990, now + 0.07);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        } else if (type === "bonk") {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(175, now);
+          osc.frequency.linearRampToValueAtTime(85, now + 0.3);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.32);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.32);
+        } else if (type === "star") {
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = "triangle";
+            o.frequency.setValueAtTime(freq, now + idx * 0.09);
+            g.gain.setValueAtTime(0.28, now + idx * 0.09);
+            g.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.09 + 0.22);
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.start(now + idx * 0.09);
+            o.stop(now + idx * 0.09 + 0.22);
+          });
+        } else if (type === "gameover") {
+          [330, 293.66, 261.63, 196].forEach((freq, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = "sawtooth";
+            o.frequency.setValueAtTime(freq, now + idx * 0.14);
+            g.gain.setValueAtTime(0.22, now + idx * 0.14);
+            g.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.14 + 0.25);
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.start(now + idx * 0.14);
+            o.stop(now + idx * 0.14 + 0.25);
+          });
+        }
+      } catch (e) {}
+    }
+
+    // Gentle reminder if a student accidentally right-clicks on a mouse
+    document.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      playTone("bonk");
+      if (session && !bucketState.gameOver && !bucketState.done) {
+        showBucketToast("Use Left-Click on a computer, or Tap/Slide on a tablet!", false);
+      }
+    });
+
+    // ==================== SILENT GOOGLE FORM SUBMISSION (2 COLUMNS) ====================
+    let formSubmitted = false;
+
+    function submitResultToGoogleForm() {
+      if (formSubmitted) return;
+
+      formSubmitted = true;
+      const formData = new URLSearchParams();
+      formData.append(ENTRY_GRADE, GRADE_LABEL);
+      formData.append(ENTRY_STARS, String(bucketState.starsEarned));
+
+      fetch(GOOGLE_FORM_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: formData.toString()
+      }).catch(err => console.error("Form sync error:", err));
+    }
+
+    // ==================== SESSION & PROGRESS STATE (3A & 3B ONLY) ====================
+    let session = null;
+    try {
+      const saved = localStorage.getItem("csweek_g3_session");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Number(parsed.grade) === REQUIRED_GRADE && ALLOWED_CODES.includes(parsed.classCode)) {
+          session = parsed;
+        } else {
+          localStorage.removeItem("csweek_g3_session");
+        }
+      }
+    } catch (e) {}
+
+    let savedAttempt = null;
+    try {
+      savedAttempt = JSON.parse(localStorage.getItem("csweek_bucket_attempt") || "null");
+    } catch (e) {}
+
+    function persistAttempt() {
+      try {
+        localStorage.setItem("csweek_bucket_attempt", JSON.stringify({
+          lives: bucketState.lives,
+          starsEarned: bucketState.starsEarned,
+          levelIdx: bucketState.levelIdx,
+          gameOver: bucketState.gameOver,
+          done: bucketState.done
+        }));
+      } catch (e) {}
+    }
+
+    function recordLevelStar(levelNum) {
+      if (levelNum > bucketState.starsEarned) {
+        bucketState.starsEarned = levelNum;
+        persistAttempt();
+      }
+    }
+
+    function switchClass() {
+      if (!formSubmitted && bucketState.starsEarned > 0) {
+        submitResultToGoogleForm();
+      }
+      stopBucketLoops();
+      try {
+        localStorage.removeItem("csweek_g3_session");
+        localStorage.removeItem("csweek_bucket_attempt");
+      } catch (e) {}
+      session = null;
+      savedAttempt = null;
+      formSubmitted = false;
+      bucketState = {
+        levelIdx: 0,
+        lives: 3,
+        starsEarned: 0,
+        bucketX: 50,
+        caught: 0,
+        items: [],
+        running: false,
+        banner: null,
+        done: false,
+        gameOver: false,
+        loopId: null,
+        spawnId: null
+      };
+      renderApp();
+    }
+
+    // ==================== SAFE SHARE DATA & LEVELS (3 LIVES ACROSS ALL LEVELS) ====================
+    const SAFE_ITEMS = [
+      { label: "Favorite Color: Blue", emoji: "🎨" },
+      { label: "I Love Soccer!", emoji: "⚽" },
+      { label: "Favorite Food: Pizza", emoji: "🍕" },
+      { label: "I Like Reading", emoji: "📚" },
+      { label: "Favorite Animal: Dog", emoji: "🐶" },
+      { label: "Cool Drawing I Made", emoji: "🖼️" },
+      { label: "Favorite Game: Chess", emoji: "♟️" },
+      { label: "My Fun Nickname", emoji: "😎" }
+    ];
+
+    const UNSAFE_ITEMS = [
+      { label: "My Home Address", emoji: "🏠" },
+      { label: "Password: cat123", emoji: "🔑" },
+      { label: "My Phone Number", emoji: "📱" },
+      { label: "My Full Real Name", emoji: "🪪" },
+      { label: "My School Name", emoji: "🏫" },
+      { label: "My Exact Birthday", emoji: "🎂" },
+      { label: "Parent's Credit Card", emoji: "💳" }
+    ];
+
+    const BUCKET_LEVELS = [
+      { title: "Level 1: Online Safety Basics", goal: 5, speed: 1.65, spawnMs: 1900 },
+      { title: "Level 2: Speeding Up!", goal: 7, speed: 2.25, spawnMs: 1550 },
+      { title: "Level 3: Privacy Master", goal: 9, speed: 2.8, spawnMs: 1300 }
+    ];
+
+    let bucketState = {
+      levelIdx: savedAttempt ? savedAttempt.levelIdx : 0,
+      lives: savedAttempt ? savedAttempt.lives : 3,
+      starsEarned: savedAttempt ? savedAttempt.starsEarned : 0,
+      bucketX: 50,
+      caught: 0,
+      items: [],
+      running: false,
+      banner: null,
+      done: savedAttempt ? savedAttempt.done : false,
+      gameOver: savedAttempt ? savedAttempt.gameOver : false,
+      loopId: null,
+      spawnId: null
+    };
+
+    function stopBucketLoops() {
+      if (bucketState.loopId) cancelAnimationFrame(bucketState.loopId);
+      if (bucketState.spawnId) clearInterval(bucketState.spawnId);
+      bucketState.running = false;
+    }
+
+    function moveBucket(delta) {
+      if (!bucketState.running) return;
+      playTone("tap");
+      bucketState.bucketX = Math.max(14, Math.min(86, bucketState.bucketX + delta));
+      const el = document.getElementById("playerBucket");
+      if (el) el.style.left = bucketState.bucketX + "%";
+    }
+
+    function startBucketLevel(idx) {
+      stopBucketLoops();
+      const lvl = BUCKET_LEVELS[idx];
+      bucketState.levelIdx = idx;
+      bucketState.bucketX = 50;
+      bucketState.caught = 0;
+      bucketState.items = [];
+      bucketState.running = true;
+      bucketState.banner = null;
+      persistAttempt();
+      renderBucketGame();
+
+      const spawnCard = () => {
+        if (!bucketState.running) return;
+        const isSafe = Math.random() < 0.55;
+        const pool = isSafe ? SAFE_ITEMS : UNSAFE_ITEMS;
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        bucketState.items.push({
+          id: Math.random().toString(36).slice(2),
+          x: 16 + Math.random() * 68,
+          y: -8,
+          isSafe,
+          label: chosen.label,
+          emoji: chosen.emoji
+        });
+      };
+
+      spawnCard();
+      bucketState.spawnId = setInterval(spawnCard, lvl.spawnMs);
+
+      let lastTime = performance.now();
+      const tick = (now) => {
+        if (!bucketState.running) return;
+        const dt = (now - lastTime) / 16.67;
+        lastTime = now;
+
+        const nextItems = [];
+        for (const item of bucketState.items) {
+          item.y += (lvl.speed * 0.45) * dt;
+
+          if (item.y >= 76 && item.y <= 89 && Math.abs(item.x - bucketState.bucketX) <= 17) {
+            if (item.isSafe) {
+              playTone("catch");
+              bucketState.caught++;
+              showBucketToast("✅ Safe to share! +1", true);
+            } else {
+              bucketState.lives = Math.max(0, bucketState.lives - 1);
+              persistAttempt();
+              updateHeartsDisplay();
+
+              if (bucketState.lives <= 0) {
+                stopBucketLoops();
+                playTone("gameover");
+                bucketState.gameOver = true;
+                persistAttempt();
+                submitResultToGoogleForm();
+                renderBucketGame();
+                return;
+              } else {
+                playTone("bonk");
+                showBucketToast(`🚫 Private secret! (-1 ❤️ | ${bucketState.lives} left)`, false);
+              }
+            }
+            continue;
+          }
+
+          if (item.y < 102) nextItems.push(item);
+        }
+        bucketState.items = nextItems;
+
+        const scoreEl = document.getElementById("bucketScore");
+        if (scoreEl) scoreEl.textContent = `${bucketState.caught} / ${lvl.goal}`;
+
+        const arena = document.getElementById("fallingLayer");
+        if (arena) {
+          arena.innerHTML = bucketState.items.map(it => `
+            <div style="left:${it.x}%; top:${it.y}%; transform:translate(-50%, -50%);"
+              class="absolute bg-white border-2 border-slate-300 shadow-md rounded-2xl px-2.5 py-1.5 text-center w-32 pointer-events-none">
+              <div class="text-xl leading-none">${it.emoji}</div>
+              <div class="text-[11px] font-extrabold text-slate-800 leading-tight mt-1">${it.label}</div>
+            </div>`).join("");
+        }
+
+        if (bucketState.caught >= lvl.goal) {
+          stopBucketLoops();
+          playTone("star");
+          recordLevelStar(bucketState.levelIdx + 1);
+          if (bucketState.levelIdx < BUCKET_LEVELS.length - 1) {
+            bucketState.banner = { ok: true, text: "Awesome! You earned a star! ⭐ Next level..." };
+            renderBucketGame();
+            setTimeout(() => startBucketLevel(bucketState.levelIdx + 1), 1600);
+          } else {
+            bucketState.done = true;
+            persistAttempt();
+            submitResultToGoogleForm();
+            renderBucketGame();
+          }
+          return;
+        }
+
+        bucketState.loopId = requestAnimationFrame(tick);
+      };
+
+      bucketState.loopId = requestAnimationFrame(tick);
+    }
+
+    function updateHeartsDisplay() {
+      const box = document.getElementById("topHearts");
+      if (!box) return;
+      box.innerHTML = [1, 2, 3].map(n =>
+        `<span class="text-xl md:text-2xl transition">${n <= bucketState.lives ? '❤️' : '🖤'}</span>`
+      ).join("");
+    }
+
+    function showBucketToast(msg, ok) {
+      const toast = document.getElementById("bucketToast");
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.className = `text-center text-xs font-extrabold py-1.5 px-3 rounded-full transition ${ok ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`;
+    }
+
+    function renderTopBar() {
+      const starIcons = [1, 2, 3].map(n =>
+        `<span class="text-xl md:text-2xl ${n <= bucketState.starsEarned ? 'opacity-100 scale-110' : 'opacity-25 grayscale'} transition">⭐</span>`
+      ).join("");
+
+      const heartIcons = [1, 2, 3].map(n =>
+        `<span class="text-xl md:text-2xl transition">${n <= bucketState.lives ? '❤️' : '🖤'}</span>`
+      ).join("");
+
+      return `
+        <div class="bg-white rounded-2xl shadow-sm px-3 md:px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-2 border-2 border-emerald-200">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-extrabold uppercase tracking-wider bg-amber-100 text-amber-800 px-3 py-1 rounded-full">
+              ${session.className}
+            </span>
+            <span class="text-xs font-bold bg-sky-100 text-sky-800 px-2.5 py-1 rounded-full">
+              📱 Tap/Slide on Tablet | 🖱️ Left-Click on Computer
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div id="topHearts" class="flex items-center gap-0.5 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-xl" title="Lives Remaining">
+              ${heartIcons}
+            </div>
+            <div class="flex items-center gap-0.5 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl" title="Stars Earned">
+              ${starIcons}
+            </div>
+            <button onclick="switchClass()" class="text-xs font-bold text-slate-400 hover:text-rose-500 px-2 py-1 rounded-lg border border-slate-200">
+              Exit
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLoginScreen() {
+      document.getElementById("app").innerHTML = `
+        <div class="min-h-[85vh] flex items-center justify-center">
+          <div class="bg-white rounded-3xl shadow-xl max-w-md w-full p-7 border-4 border-amber-400">
+            <div class="text-center mb-5">
+              <div class="inline-block bg-emerald-100 text-emerald-800 font-extrabold text-xs uppercase tracking-wider px-3 py-1 rounded-full mb-2">
+                3rd Grade A & B • Station 2
+              </div>
+              <div class="text-6xl mb-2">🪣</div>
+              <h1 class="text-2xl md:text-3xl font-extrabold text-slate-800">${STATION_TITLE}</h1>
+              <p class="text-slate-600 text-sm font-medium mt-1">You have <strong>3 ❤️ Lives</strong> to beat all 3 levels!</p>
+              <div class="mt-3 bg-sky-50 border border-sky-200 rounded-xl p-2.5 text-xs font-bold text-sky-800">
+                📱 <strong>Tablet / Touch:</strong> Tap buttons or slide bucket with your finger<br>
+                🖱️ <strong>Computer / Chromebook:</strong> Left-click buttons or press ⬅️ ➡️ keys
+              </div>
+            </div>
+
+            <form id="loginForm" class="space-y-4">
+              <div>
+                <label class="block text-center text-sm font-bold text-slate-700 mb-2">
+                  Enter Your Class Code (3a3a or 3b3b)
+                </label>
+                <input id="classCodeInput" type="text" placeholder="3a3a" required
+                  class="w-full text-center text-3xl font-extrabold tracking-widest uppercase px-4 py-4 rounded-2xl border-2 border-slate-300 focus:border-amber-500 focus:outline-none" />
+              </div>
+
+              <div id="loginError" class="hidden bg-rose-100 text-rose-700 font-bold text-sm p-3 rounded-xl text-center"></div>
+
+              <button id="loginBtn" type="submit"
+                class="w-full bg-amber-400 hover:bg-amber-500 active:scale-95 transition text-slate-900 font-extrabold text-xl py-4 rounded-2xl shadow-md">
+                Start Challenge! 🚀
+              </button>
+            </form>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("loginForm").onsubmit = (e) => {
+        e.preventDefault();
+        playTone("tap");
+        const code = document.getElementById("classCodeInput").value.trim().toLowerCase();
+        const errBox = document.getElementById("loginError");
+
+        if (!code) return;
+        const matchedClass = CLASS_DIRECTORY[code];
+        if (!matchedClass) {
+          playTone("bonk");
+          errBox.textContent = "Access denied! Only 3rd Grade A (3a3a) and 3rd Grade B (3b3b) can play this game.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+
+        session = matchedClass;
+        try {
+          localStorage.setItem("csweek_g3_session", JSON.stringify(session));
+        } catch (e) {}
+        startBucketLevel(0);
+      };
+    }
+
+    function renderBucketGame() {
+      const app = document.getElementById("app");
+
+      if (bucketState.gameOver) {
+        app.innerHTML = renderTopBar() + `
+          <div class="bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-rose-400 mt-4">
+            <div class="text-6xl mb-3">💔</div>
+            <h2 class="text-3xl font-extrabold text-slate-800">Out of Lives!</h2>
+            <p class="text-slate-600 font-medium mt-2">
+              Good try! You earned <strong>${bucketState.starsEarned} ${bucketState.starsEarned === 1 ? "star" : "stars"}</strong> for <span class="text-emerald-700 font-bold">${session.className}</span> before running out of hearts.
+            </p>
+            <div class="text-4xl my-5 tracking-widest">${"⭐".repeat(bucketState.starsEarned) || "🪣"}</div>
+            <div class="bg-slate-100 text-slate-700 font-bold p-4 rounded-2xl">
+              Your earned stars have been sent! Move to the next QR station!
+            </div>
+          </div>`;
+        return;
+      }
+
+      if (bucketState.done) {
+        app.innerHTML = renderTopBar() + `
+          <div class="bg-white rounded-3xl shadow-xl p-8 text-center border-4 border-amber-400 mt-4">
+            <div class="text-6xl mb-3 animate-bounce">🏆</div>
+            <h2 class="text-3xl font-extrabold text-slate-800">Online Safety Pro!</h2>
+            <p class="text-slate-600 font-medium mt-2">
+              You beat all 3 levels and earned <strong>3 stars</strong> for <span class="text-emerald-700 font-bold">${session.className}</span>!
+            </p>
+            <div class="text-4xl my-5 tracking-widest">⭐⭐⭐</div>
+            <div class="bg-emerald-50 text-emerald-800 font-bold p-4 rounded-2xl border border-emerald-200">
+              Your 3 stars have been sent! Move to the next QR station!
+            </div>
+          </div>`;
+        return;
+      }
+
+      const lvl = BUCKET_LEVELS[bucketState.levelIdx];
+      const overlay = bucketState.banner ? `
+        <div class="absolute inset-0 bg-slate-900/75 z-30 flex items-center justify-center p-6 rounded-3xl">
+          <div class="bg-white rounded-2xl p-6 text-center max-w-sm shadow-xl">
+            <div class="text-4xl mb-2">⭐</div>
+            <p class="font-extrabold text-slate-800 text-lg">${bucketState.banner.text}</p>
+          </div>
+        </div>` : "";
+
+      app.innerHTML = `
+        ${renderTopBar()}
+        <div class="bg-white rounded-2xl p-3 mb-3 shadow-sm border-2 border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 class="text-lg md:text-xl font-extrabold text-emerald-800">${lvl.title}</h1>
+            <p class="text-xs text-slate-500 font-bold">Catch <strong>SAFE</strong> info to share online — Dodge <strong>PRIVATE</strong> secrets!</p>
+          </div>
+          <div class="bg-emerald-100 text-emerald-900 font-extrabold px-3 py-1 rounded-xl text-sm">
+            Caught: <span id="bucketScore">${bucketState.caught} / ${lvl.goal}</span>
+          </div>
+        </div>
+
+        <div class="mb-2 flex justify-center">
+          <div id="bucketToast" class="text-center text-xs font-extrabold py-1.5 px-3 rounded-full bg-white text-slate-500 border border-slate-200">
+            Slide or tap Left & Right to catch SAFE items!
+          </div>
+        </div>
+
+        <div id="bucketArena" class="relative bg-gradient-to-b from-emerald-200 to-teal-100 rounded-3xl border-4 border-emerald-500 h-[370px] overflow-hidden shadow-inner">
+          ${overlay}
+          <div id="fallingLayer" class="absolute inset-0"></div>
+          <div id="playerBucket" style="left:${bucketState.bucketX}%; transform:translateX(-50%);"
+            class="absolute bottom-3 w-28 h-16 bg-amber-400 border-4 border-amber-600 rounded-b-3xl rounded-t-lg shadow-lg flex flex-col items-center justify-center z-20 transition-all duration-75">
+            <span class="text-2xl leading-none">🪣</span>
+            <span class="text-[10px] font-extrabold uppercase text-amber-950">Safe Share</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mt-3">
+          <button onclick="moveBucket(-15)" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-2xl py-4 rounded-2xl shadow-md">⬅️ Left</button>
+          <button onclick="moveBucket(15)" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-2xl py-4 rounded-2xl shadow-md">Right ➡️</button>
+        </div>`;
+
+      const arena = document.getElementById("bucketArena");
+      if (arena) {
+        arena.addEventListener("pointermove", (e) => {
+          if (!bucketState.running) return;
+          if (e.buttons === 1 || e.pointerType === "touch") {
+            const rect = arena.getBoundingClientRect();
+            bucketState.bucketX = Math.max(14, Math.min(86, ((e.clientX - rect.left) / rect.width) * 100));
+            const el = document.getElementById("playerBucket");
+            if (el) el.style.left = bucketState.bucketX + "%";
+          }
+        });
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (bucketState.running) {
+        if (e.key === "ArrowLeft") moveBucket(-12);
+        if (e.key === "ArrowRight") moveBucket(12);
+      }
+    });
+
+    function renderApp() {
+      if (!session) {
+        renderLoginScreen();
+      } else if (bucketState.gameOver || bucketState.done) {
+        renderBucketGame();
+      } else {
+        startBucketLevel(bucketState.levelIdx);
+      }
+    }
+
+    renderApp();
+  </script>
+</body>
+</html>
